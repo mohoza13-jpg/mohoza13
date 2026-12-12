@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang='fa' dir='rtl'><head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>حساب من</title>
+<style>
+body{font-family:sans-serif;margin:0;padding:12px 12px 100px;background:#f3f4f6}
+.c{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px}
+input,select,button{font-size:16px;padding:8px;margin:3px 0;width:100%;box-sizing:border-box}
+button{background:#2563eb;color:#fff;border:0;border-radius:8px}
+button.d{background:#dc2626;width:auto;padding:4px 10px}
+button.g{background:#16a34a}
+.r{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eee;padding:6px 0}
+h3{margin:0 0 8px}
+#mic{position:fixed;bottom:10px;left:10px;right:10px;width:auto;padding:16px;font-size:20px;border-radius:30px;background:#dc2626}
+</style></head><body>
+<div class='c'><h3>خلاصه این ماه</h3><div id='sum'></div></div>
+
+<div class='c' id='cf' style='display:none'><h3>تأیید ثبت</h3><div id='conf'></div>
+<button class='g' onclick='okP()'>تأیید و ثبت</button>
+<button onclick='noP()' style='background:#6b7280'>لغو</button></div>
+
+<div class='c'><h3>بنویس یا با میکروفون کیبورد بگو</h3>
+<input id='tx' placeholder='مثلا: یک سرویس اردکان'>
+<button onclick='goText()'>بفهم و آماده ثبت کن</button></div>
+
+<details class='c'><summary>ثبت دستی</summary>
+<h3>سرویس</h3>
+<select id='city'></select>
+<label><input type='checkbox' id='rt' style='width:auto'> رفت و برگشت</label>
+<input type='date' id='td'><input type='time' id='tt'>
+<button onclick='addTrip()'>ثبت سرویس</button>
+<h3>درآمد</h3>
+<input id='it' placeholder='عنوان'><input id='ia' type='number' placeholder='مبلغ تومان'>
+<input type='date' id='id'><button onclick='addInc()'>ثبت درآمد</button>
+<h3>خرج</h3>
+<input id='et' placeholder='مثلا بنزین'><input id='ea' type='number' placeholder='مبلغ تومان'>
+<input id='ec' placeholder='کارت'><input type='date' id='ed'>
+<button onclick='addExp()'>ثبت خرج</button></details>
+
+<div class='c'><h3>فهرست</h3><div id='list'></div></div>
+
+<div class='c'><h3>تنظیمات</h3>
+<input id='rate' type='number'><button onclick='setRate()'>ذخیره نرخ هر کیلومتر</button>
+<input id='nc' placeholder='نام شهر جدید'><input id='nk' type='number' placeholder='کیلومتر'>
+<button onclick='addCity()'>افزودن شهر</button>
+<button onclick='backup()'>بکاپ (ارسال به جیمیل)</button>
+<input type='file' id='rf' accept='.json' onchange='restore(this)'></div>
+
+<button id='mic' onclick='listen()'>🎤 صحبت کن</button>
+
+<script>
+const K='hesab_v1';
+let D=JSON.parse(localStorage.getItem(K)||'null')||{rate:10780,cities:{'اردکان':38,'میبد':48,'یزد':120,'فرودگاه یزد':105},trips:[],income:[],expenses:[]};
+let P=null;
+const $=i=>document.getElementById(i);
+const fmt=n=>Number(n).toLocaleString('fa-IR');
+const mk=d=>new Date(d).toLocaleDateString('fa-IR-u-nu-latn',{year:'numeric',month:'numeric'});
+const fd=d=>new Date(d).toLocaleDateString('fa-IR');
+function save(){localStorage.setItem(K,JSON.stringify(D));render()}
+function today(){return new Date().toISOString().slice(0,10)}
+function nowT(){return new Date().toTimeString().slice(0,5)}
+
+const W={'صفر':0,'یک':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'هفت':7,'هشت':8,'نه':9,'ده':10,'یازده':11,'دوازده':12,'سیزده':13,'چهارده':14,'پانزده':15,'شانزده':16,'هفده':17,'هجده':18,'نوزده':19,'بیست':20,'سی':30,'چهل':40,'پنجاه':50,'شصت':60,'هفتاد':70,'هشتاد':80,'نود':90,'صد':100,'یکصد':100,'دویست':200,'سیصد':300,'چهارصد':400,'پانصد':500,'ششصد':600,'هفتصد':700,'هشتصد':800,'نهصد':900};
+const M={'هزار':1e3,'میلیون':1e6,'میلیارد':1e9};
+const CN={'دو':2,'سه':3,'چهار':4,'پنج':5,'2':2,'3':3,'4':4,'5':5};
+function toLatin(s){return s.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,٬]/g,'')}
+function norm(s){return toLatin(s).replace(/\u200c/g,' ').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/ +/g,' ').trim()}
+function num(t){
+  let tot=0,cur=0,run=false;
+  for(const w of t.split(' ')){
+    if(/^[0-9]+(\.[0-9]+)?$/.test(w)){cur+=+w;run=true}
+    else if(w in W){cur+=W[w];run=true}
+    else if(w in M){tot+=(cur||1)*M[w];cur=0;run=true}
+    else if(w==='و'&&run){}
+    else if(run){break}
+  }
+  return tot+cur;
+}
+function parse(t){
+  const date=/دیروز/.test(t)?new Date(Date.now()-864e5).toISOString().slice(0,10):today();
+  const city=Object.keys(D.cities).sort((a,b)=>b.length-a.length).find(c=>t.includes(c));
+  if(city){const m=t.match(/(دو|سه|چهار|پنج|[2-5]) *تا/);return {type:'trip',city,rt:/رفت *و? *برگشت/.test(t),count:m?CN[m[1]]:1,date}}
+  const amount=num(t);
+  if(!amount)return {type:'unknown'};
+  if(/حقوق|درآمد|فروش|دریافت|واریز|گرفتم/.test(t)){const k=t.match(/حقوق|درآمد|فروش|دریافت|واریز/);return {type:'income',title:k?k[0]:'درآمد',amount,date}}
+  const cm=t.match(/کارت ([^ ]+)/);
+  const skip=['تومن','تومان','کارت','زدم','خریدم','کشیدم','با','از','برای','و','به','رو','را','کردم','خرج'];
+  const title=t.split(' ').filter(w=>w&&!(w in W)&&!(w in M)&&!/^[0-9.]+$/.test(w)&&!skip.includes(w)&&!(cm&&w===cm[1])).join(' ')||'خرج';
+  return {type:'expense',title,amount,card:cm?cm[1]:'',date};
+}
+function handle(text){
+  const t=norm(text||'');
+  $('cf').style.display='block';
+  if(!t){$('conf').textContent='چیزی شنیده نشد';P=null;return}
+  P=parse(t);
+  if(P.type==='unknown'){$('conf').textContent='متوجه نشدم: '+text;P=null;return}
+  let s;
+  if(P.type==='trip'){const km=D.cities[P.city];s='سرویس '+P.city+(P.rt?' رفت و برگشت':' یک‌طرفه')+(P.count>1?' × '+P.count:'')+' = '+fmt(km*D.rate*(P.rt?2:1)*P.count)+' تومان'}
+  else if(P.type==='income'){s='درآمد: '+P.title+' = '+fmt(P.amount)+' تومان'}
+  else{s='خرج: '+P.title+' = '+fmt(P.amount)+' تومان'+(P.card?' (کارت '+P.card+')':'')}
+  $('conf').textContent=s+' | تاریخ '+fd(P.date);
+}
+function okP(){
+  if(!P)return;
+  if(P.type==='trip'){const km=D.cities[P.city];for(let i=0;i<P.count;i++)D.trips.push({city:P.city,km,rt:P.rt,rate:D.rate,amount:km*D.rate*(P.rt?2:1),date:P.date,time:nowT()})}
+  else if(P.type==='income')D.income.push({title:P.title,amount:P.amount,date:P.date});
+  else D.expenses.push({title:P.title,amount:P.amount,card:P.card,date:P.date});
+  P=null;$('cf').style.display='none';$('tx').value='';save();
+}
+function noP(){P=null;$('cf').style.display='none'}
+function goText(){handle($('tx').value)}
+function listen(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){alert('این مرورگر تشخیص گفتار ندارد');return}
+  const r=new SR();r.lang='fa-IR';
+  r.onstart=()=>{$('mic').textContent='... در حال شنیدن'};
+  r.onend=()=>{$('mic').textContent='🎤 صحبت کن'};
+  r.onerror=e=>{$('cf').style.display='block';$('conf').textContent='خطا: '+e.error};
+  r.onresult=e=>{const x=e.results[0][0].transcript;$('tx').value=x;handle(x)};
+  r.start();
+}
+
+function addTrip(){const km=D.cities[$('city').value];const rt=$('rt').checked;
+  D.trips.push({city:$('city').value,km,rt,rate:D.rate,amount:km*D.rate*(rt?2:1),date:$('td').value||today(),time:$('tt').value||nowT()});$('rt').checked=false;save()}
+function addInc(){if(!$('ia').value)return;D.income.push({title:$('it').value||'درآمد',amount:+$('ia').value,date:$('id').value||today()});$('it').value=$('ia').value='';save()}
+function addExp(){if(!$('ea').value)return;D.expenses.push({title:$('et').value||'خرج',amount:+$('ea').value,card:$('ec').value,date:$('ed').value||today()});$('et').value=$('ea').value='';save()}
+function setRate(){D.rate=+$('rate').value;save()}
+function addCity(){if(!$('nc').value||!$('nk').value)return;D.cities[$('nc').value]=+$('nk').value;$('nc').value=$('nk').value='';save()}
+function del(k,i){if(confirm('حذف شود؟')){D[k].splice(i,1);save()}}
+function render(){
+  const m=mk(new Date());
+  const s=a=>a.filter(x=>mk(x.date)==m).reduce((t,x)=>t+x.amount,0);
+  const inc=s(D.trips)+s(D.income),ex=s(D.expenses);
+  $('sum').innerHTML=`درآمد: ${fmt(inc)} تومان<br>خرج: ${fmt(ex)} تومان<br><b>مانده: ${fmt(inc-ex)} تومان</b>`;
+  $('city').innerHTML=Object.keys(D.cities).map(c=>`<option>${c}</option>`).join('');
+  $('rate').value=D.rate;
+  $('td').value=today();$('tt').value=nowT();$('id').value=$('ed').value=today();
+  let L=[];
+  D.trips.forEach((t,i)=>L.push({k:'trips',i,d:t.date+t.time,x:'سرویس '+t.city+(t.rt?' (رفت و برگشت)':'')+' - '+fd(t.date)+' '+t.time,a:'+'+fmt(t.amount)}));
+  D.income.forEach((t,i)=>L.push({k:'income',i,d:t.date,x:t.title+' - '+fd(t.date),a:'+'+fmt(t.amount)}));
+  D.expenses.forEach((t,i)=>L.push({k:'expenses',i,d:t.date,x:t.title+(t.card?' ('+t.card+')':'')+' - '+fd(t.date),a:'-'+fmt(t.amount)}));
+  L.sort((a,b)=>b.d.localeCompare(a.d));
+  $('list').innerHTML=L.map(o=>`<div class='r'><span>${o.x}<br><b>${o.a}</b></span><button class='d' data-k='${o.k}' data-i='${o.i}'>x</button></div>`).join('');
+}
+$('list').onclick=e=>{const b=e.target;if(b.dataset&&b.dataset.k)del(b.dataset.k,+b.dataset.i)};
+function backup(){const f=new File([JSON.stringify(D)],'hesab-backup.json',{type:'application/json'});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'بکاپ حساب'});
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}
+function restore(el){const r=new FileReader();r.onload=()=>{D=JSON.parse(r.result);save()};r.readAsText(el.files[0])}
+render();
+</script></body></html>
