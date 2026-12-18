@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حساب‌کتاب</title>
+<style>
+body{font-family:Tahoma,sans-serif;margin:0;background:#f3f4f6;color:#111}
+header{background:#0f766e;color:#fff;padding:12px;text-align:center;font-size:18px}
+nav{display:flex}nav button{flex:1;padding:12px;border:0;background:#ccfbf1;font-size:15px}
+nav button.on{background:#0f766e;color:#fff}
+section{display:none;padding:12px}section.on{display:block}
+.card{background:#fff;border-radius:10px;padding:12px;margin:8px 0;box-shadow:0 1px 3px #0002}
+button.big{width:100%;padding:16px;font-size:18px;border:0;border-radius:10px;background:#0f766e;color:#fff;margin:6px 0}
+button.alt{background:#b45309}
+input,select{width:100%;padding:10px;margin:4px 0;font-size:16px;box-sizing:border-box}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid #eee;padding:6px 0;font-size:14px}
+</style></head><body>
+<header>حساب‌کتاب</header>
+<nav><button class="on" onclick="tab(0)">ثبت</button><button onclick="tab(1)">لیست</button><button onclick="tab(2)">گزارش ماه</button></nav>
+
+<section class="on" id="s0">
+<button class="big" onclick="listen()">🎤 بگو و ثبت کن</button>
+<div class="card"><input id="txt" placeholder="یا اینجا بنویس: مثلاً سرویس اردکان رفت و برگشت"><button class="big alt" onclick="parse(txt.value)">بررسی</button></div>
+<div class="card" id="prev" style="display:none">
+<div>نوع: <select id="f_type"><option value="trip">سفر</option><option value="exp">هزینه</option><option value="inc">درآمد</option></select></div>
+<div>دفتر: <select id="f_ledger"><option value="personal">شخصی</option><option value="shop">مغازه</option></select></div>
+<div>مقصد: <select id="f_dest"><option value="">-</option><option>اردکان</option><option>میبد</option><option>یزد</option><option>عقدا</option><option>مزرعه نو</option><option>فرودگاه یزد</option></select></div>
+<label><input type="checkbox" id="f_round" style="width:auto"> رفت و برگشت</label>
+<input id="f_amount" type="number" placeholder="مبلغ به تومان">
+<input id="f_note" placeholder="توضیح">
+<input id="f_account" placeholder="حساب یا کارت (اختیاری)">
+<div id="f_sum" style="color:#0f766e;margin:6px 0"></div>
+<button class="big" onclick="save()">تأیید و ذخیره</button>
+</div>
+<div class="card">نرخ هر کیلومتر (تومان): <input id="rate" type="number" onchange="setRate()"></div>
+</section>
+
+<section id="s1"><div id="list"></div></section>
+
+<section id="s2">
+<div class="card"><select id="ry"></select><select id="rm"></select><button class="big" onclick="report()">نمایش گزارش</button></div>
+<div id="rep"></div>
+</section>
+
+<script>
+var KM={'اردکان':38,'میبد':48,'یزد':120,'عقدا':23,'مزرعه نو':38,'فرودگاه یزد':105};
+var MON=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+var DB=JSON.parse(localStorage.getItem('hesab')||'{"e":[],"rate":10780}');
+function store(){localStorage.setItem('hesab',JSON.stringify(DB))}
+function fa(n){return String(n).replace(/\d/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'[d]})}
+function en(s){return s.replace(/[۰-۹]/g,function(d){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)}).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)})}
+function money(n){return fa(Math.round(n).toLocaleString('en-US'))}
+function g2j(gy,gm,gd){var g=[0,31,59,90,120,151,181,212,243,273,304,334],jy;if(gy>1600){jy=979;gy-=1600}else{jy=0;gy-=621}
+var gy2=gm>2?gy+1:gy;var days=365*gy+Math.floor((gy2+3)/4)-Math.floor((gy2+99)/100)+Math.floor((gy2+399)/400)-80+gd+g[gm-1];
+jy+=33*Math.floor(days/12053);days%=12053;jy+=4*Math.floor(days/1461);days%=1461;
+if(days>365){jy+=Math.floor((days-1)/365);days=(days-1)%365}
+var jm=days<186?1+Math.floor(days/31):7+Math.floor((days-186)/30);var jd=1+(days<186?days%31:(days-186)%30);return[jy,jm,jd]}
+function tab(i){document.querySelectorAll('section').forEach(function(s,k){s.className=k==i?'on':''});
+document.querySelectorAll('nav button').forEach(function(b,k){b.className=k==i?'on':''});if(i==1)showList()}
+function setRate(){DB.rate=Number(en(rate.value))||DB.rate;store()}
+rate.value=DB.rate;
+function parse(t){t=en(t);var d='';
+if(t.indexOf('فرودگاه')>=0)d='فرودگاه یزد';else if(t.indexOf('اردکان')>=0)d='اردکان';else if(t.indexOf('میبد')>=0)d='میبد';
+else if(t.indexOf('عقدا')>=0)d='عقدا';else if(t.indexOf('مزرعه')>=0)d='مزرعه نو';else if(t.indexOf('یزد')>=0)d='یزد';
+var type=d?'trip':(/خرج|هزینه|خرید|پرداخت/.test(t)?'exp':(/درآمد|فروش|حقوق|دریافت/.test(t)?'inc':'exp'));
+var shop=/کارتخوان|مغازه|سایت|مشتری|فروشگاه|دیجی/.test(t);
+var m=t.match(/(\d+(?:\.\d+)?)\s*(میلیون|هزار)?/);var amt='';
+if(m){amt=Number(m[1]);if(m[2]=='میلیون')amt*=1e6;if(m[2]=='هزار')amt*=1e3}
+f_type.value=type;f_ledger.value=shop?'shop':'personal';f_dest.value=d;
+f_round.checked=/برگشت|دوطرفه/.test(t);f_amount.value=type=='trip'?'':amt;f_note.value=t;
+prev.style.display='block';sum()}
+function sum(){if(f_type.value=='trip'&&f_dest.value){var km=KM[f_dest.value]*(f_round.checked?2:1);
+f_sum.textContent=f_dest.value+': '+fa(km)+' کیلومتر، '+money(km*DB.rate)+' تومان'}else f_sum.textContent=''}
+['f_type','f_dest','f_round'].forEach(function(i){document.getElementById(i).onchange=sum});
+function listen(){var R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){alert('مرورگر صدا را پشتیبانی نمی‌کند');return}
+var r=new R();r.lang='fa-IR';r.onresult=function(e){var s=e.results[0][0].transcript;txt.value=s;parse(s)};r.start()}
+function save(){var now=new Date();var day=new Date(now);
+if(now.getHours()<4){if(confirm('الان بعد از نیمه‌شب است. این ثبت مال دیروز است؟ (تأیید = دیروز)'))day.setDate(day.getDate()-1)}
+var j=g2j(day.getFullYear(),day.getMonth()+1,day.getDate());var e={id:Date.now(),ts:now.getTime(),jy:j[0],jm:j[1],jd:j[2],
+time:now.getHours()+':'+('0'+now.getMinutes()).slice(-2),type:f_type.value,ledger:f_ledger.value,account:f_account.value,note:f_note.value};
+if(e.type=='trip'){if(!f_dest.value){alert('مقصد را انتخاب کن');return}e.dest=f_dest.value;e.round=f_round.checked;e.km=KM[e.dest]*(e.round?2:1);e.amount=e.km*DB.rate}
+else e.amount=Number(en(f_amount.value))||0;
+DB.e.push(e);store();prev.style.display='none';txt.value='';alert('ذخیره شد')}
+function dstr(e){return fa(e.jd)+' '+MON[e.jm-1]+' '+fa(e.jy)+'، '+fa(e.time)}
+function showList(){var h='';DB.e.slice().reverse().slice(0,60).forEach(function(e){
+var n={trip:'سفر '+(e.dest||''),exp:'هزینه',inc:'درآمد'}[e.type];
+h+='<div class="card"><div class="row"><b>'+n+(e.round?' (رفت و برگشت)':'')+'</b><span>'+money(e.amount)+' تومان</span></div><div style="font-size:13px">'+dstr(e)+' | '+(e.ledger=='shop'?'مغازه':'شخصی')+'</div><button onclick="del('+e.id+')">حذف</button></div>'});
+list.innerHTML=h||'<div class="card">هنوز چیزی ثبت نشده</div>'}
+function del(id){if(confirm('حذف شود؟')){DB.e=DB.e.filter(function(e){return e.id!=id});store();showList()}}
+var cj=g2j(new Date().getFullYear(),new Date().getMonth()+1,new Date().getDate());
+for(var y=cj[0]-2;y<=cj[0]+1;y++)ry.innerHTML+='<option value="'+y+'">'+fa(y)+'</option>';ry.value=cj[0];
+MON.forEach(function(m,i){rm.innerHTML+='<option value="'+(i+1)+'">'+m+'</option>'});rm.value=cj[1];
+function report(){var y=+ry.value,m=+rm.value,c={},km=0,tot=0,cnt=0,inc=0,exp=0;
+DB.e.forEach(function(e){if(e.jy!=y||e.jm!=m)return;
+if(e.type=='trip'){c[e.dest]=(c[e.dest]||0)+1;cnt++;km+=e.km;tot+=e.amount}else if(e.type=='inc')inc+=e.amount;else exp+=e.amount});
+var h='<div class="card"><b>سرویس‌ها، '+MON[m-1]+' '+fa(y)+'</b>';
+Object.keys(KM).forEach(function(d){h+='<div class="row"><span>'+d+'</span><span>'+fa(c[d]||0)+' سرویس</span></div>'});
+h+='<div class="row"><b>جمع سرویس</b><b>'+fa(cnt)+'</b></div><div class="row"><b>کل کیلومتر</b><b>'+fa(km)+'</b></div><div class="row"><b>مبلغ کل</b><b>'+money(tot)+' تومان</b></div></div>';
+h+='<div class="card"><div class="row"><span>سایر درآمدها</span><span>'+money(inc)+'</span></div><div class="row"><span>هزینه‌ها</span><span>'+money(exp)+'</span></div></div>';
+rep.innerHTML=h}
+</script></body></html>
