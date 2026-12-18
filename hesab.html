@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حساب‌کتاب</title>
+<style>
+body{font-family:Tahoma,sans-serif;margin:0;background:#f3f4f6;color:#111}
+header{background:#0f766e;color:#fff;padding:12px;text-align:center;font-size:18px}
+nav{display:flex}nav button{flex:1;padding:10px 2px;border:0;background:#ccfbf1;font-size:13px}
+nav button.on{background:#0f766e;color:#fff}
+section{display:none;padding:12px}section.on{display:block}
+.card{background:#fff;border-radius:10px;padding:12px;margin:8px 0;box-shadow:0 1px 3px #0002}
+button.big{width:100%;padding:16px;font-size:18px;border:0;border-radius:10px;background:#0f766e;color:#fff;margin:6px 0}
+button.alt{background:#b45309}button.sm{padding:6px 10px;margin:3px;border:0;border-radius:6px;background:#e5e7eb}
+input,select{width:100%;padding:10px;margin:4px 0;font-size:16px;box-sizing:border-box}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid #eee;padding:6px 0;font-size:14px}
+.red{color:#b91c1c}.grn{color:#047857}
+</style></head><body>
+<header>حساب‌کتاب</header><nav id="nav"></nav>
+<section class="on" id="s0">
+<button class="big" onclick="listen()">🎤 بگو و ثبت کن</button>
+<div id="vs" style="font-size:14px;color:#b45309;min-height:18px;padding:0 4px"></div>
+<div class="card"><input id="txt" placeholder="یا اینجا بنویس (یا میکروفون کیبورد رو بزن)"><button class="big alt" onclick="parse($('txt').value)">بررسی</button></div>
+<div class="card" id="due"></div>
+<div class="card" id="prev" style="display:none">
+<div id="sumline" style="font-size:17px;font-weight:bold"></div>
+<div id="miss" class="red"></div>
+<button class="big" onclick="save()">تأیید و ذخیره</button>
+<button class="sm" onclick="$('ed').style.display='block'">اصلاح دستی</button><button class="sm" onclick="$('prev').style.display='none'">انصراف</button>
+<div id="ed" style="display:none">
+<select id="p_type"><option value="trip">سفر</option><option value="exp">هزینه</option><option value="inc">درآمد</option><option value="sale">فروش مغازه</option><option value="cpay">دریافت از مشتری</option><option value="transfer">انتقال</option></select>
+<select id="p_ledger"><option value="personal">شخصی</option><option value="shop">مغازه</option></select>
+<select id="p_dest"><option value="">مقصد</option><option>اردکان</option><option>میبد</option><option>یزد</option><option>عقدا</option><option>مزرعه نو</option><option>فرودگاه یزد</option></select>
+<label><input type="checkbox" id="p_round" style="width:auto"> رفت و برگشت</label>
+<select id="p_chan"><option value="card">کارتخوان</option><option value="online">سایت</option><option value="cash">نقد</option><option value="digipay">دیجی‌پی</option><option value="credit">حساب باز</option></select>
+<input id="p_cust" placeholder="نام مشتری"><select id="p_acc"></select><select id="p_acc2"></select>
+<input id="p_amt" type="number" placeholder="مبلغ">
+</div></div>
+<div class="card">نرخ هر کیلومتر (تومان): <input id="rate" type="number" onchange="setRate()"></div>
+</section>
+<section id="s1"><div id="list"></div></section>
+<section id="s2"><div class="card">برای ثبت چک بگو: چک گرفتم از محمدرضا، شماره ۱۲۳، پانصد هزار تومان، سی آذر</div><div id="chklist"></div></section>
+<section id="s3"><div id="custlist"></div></section>
+<section id="s4"><div class="card">برای ثبت قسط بگو: وام ملی، ماهی دو میلیون. برای پرداخت بگو: قسط وام ملی پرداخت شد از ملی شخصی</div><div id="inslist"></div></section>
+<section id="s5"><div class="card"><select id="ry"></select><select id="rm"></select><button class="big" onclick="report()">نمایش گزارش</button></div><div id="rep"></div>
+<div class="card"><b>بکاپ</b><div id="lb" style="font-size:13px;margin:4px 0"></div>
+<button class="big" onclick="backup()">📤 گرفتن بکاپ (ارسال به جیمیل / درایو)</button>
+<button class="big alt" onclick="$('rf').click()">📥 بازیابی از فایل بکاپ</button>
+<input type="file" id="rf" accept=".json,application/json" style="display:none" onchange="restore(this)"></div></section>
+
+<script>
+function $(i){return document.getElementById(i)}
+var KM={'اردکان':38,'میبد':48,'یزد':120,'عقدا':23,'مزرعه نو':38,'فرودگاه یزد':105};
+var MON=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+var CH={card:'کارتخوان',online:'سایت',cash:'نقد',digipay:'دیجی‌پی',credit:'حساب باز'};
+var DB=JSON.parse(localStorage.getItem('hesab')||'{}');
+DB.e=DB.e||[];DB.rate=DB.rate||10780;DB.cust=DB.cust||[];DB.chk=DB.chk||[];DB.ins=DB.ins||[];
+DB.acc=DB.acc||[{n:'ملی مغازه',o:'shop',open:0},{n:'ملی چک',o:'both',open:0},{n:'ملی شخصی',o:'personal',open:0},{n:'پاسارگاد',o:'personal',open:0},{n:'بلو',o:'personal',open:0},{n:'سپه حقوق',o:'personal',open:0},{n:'نقد',o:'personal',open:0}];
+function store(){localStorage.setItem('hesab',JSON.stringify(DB))}
+var FD='۰۱۲۳۴۵۶۷۸۹';
+function fa(n){return String(n).replace(/\d/g,function(d){return FD[d]})}
+function en(s){return String(s).replace(/[۰-۹]/g,function(d){return FD.indexOf(d)}).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)})}
+function money(n){return fa(Math.round(n).toLocaleString('en-US'))}
+function norm(t){return en(t).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,' ').replace(/(\d),(?=\d{3})/g,'$1').replace(/[،؛,؟?!]/g,' ').replace(/\s+/g,' ').trim()}
+function g2j(gy,gm,gd){var g=[0,31,59,90,120,151,181,212,243,273,304,334],jy;if(gy>1600){jy=979;gy-=1600}else{jy=0;gy-=621}
+var gy2=gm>2?gy+1:gy;var days=365*gy+Math.floor((gy2+3)/4)-Math.floor((gy2+99)/100)+Math.floor((gy2+399)/400)-80+gd+g[gm-1];
+jy+=33*Math.floor(days/12053);days%=12053;jy+=4*Math.floor(days/1461);days%=1461;
+if(days>365){jy+=Math.floor((days-1)/365);days=(days-1)%365}
+var jm=days<186?1+Math.floor(days/31):7+Math.floor((days-186)/30);var jd=1+(days<186?days%31:(days-186)%30);return[jy,jm,jd]}
+function nowJ(){var n=new Date();return{n:n,j:g2j(n.getFullYear(),n.getMonth()+1,n.getDate())}}
+var T=['ثبت','لیست','چک','مشتری','اقساط','گزارش'];
+T.forEach(function(t,i){$('nav').innerHTML+='<button onclick="tab('+i+')">'+t+'</button>'});
+function tab(i){document.querySelectorAll('section').forEach(function(s,k){s.className=k==i?'on':''});
+document.querySelectorAll('nav button').forEach(function(b,k){b.className=k==i?'on':''});
+if(i==0)dueBox();if(i==1)showList();if(i==2)showChk();if(i==3)showCust();if(i==4)showIns();if(i==5)bkInfo()}
+tab(0);
+function setRate(){DB.rate=Number(en($('rate').value))||DB.rate;store()}$('rate').value=DB.rate;
+function own(n){var a=DB.acc.filter(function(x){return x.n==n})[0];return a?a.o:''}
+var o0='<option value="">حساب</option>'+DB.acc.map(function(a){return '<option>'+a.n+'</option>'}).join('');$('p_acc').innerHTML=o0;$('p_acc2').innerHTML=o0;
+
+var U={'صفر':0,'یک':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'هفت':7,'هشت':8,'نه':9,'ده':10,'یازده':11,'دوازده':12,'سیزده':13,'چهارده':14,'پانزده':15,'شانزده':16,'هفده':17,'هجده':18,'نوزده':19,'بیست':20,'سی':30,'چهل':40,'پنجاه':50,'شصت':60,'هفتاد':70,'هشتاد':80,'نود':90,'صد':100,'دویست':200,'سیصد':300,'چهارصد':400,'پانصد':500,'ششصد':600,'هفتصد':700,'هشتصد':800,'نهصد':900};
+var M={'هزار':1e3,'میلیون':1e6,'میلیارد':1e9};
+function nv(w){if(/^\d+(\.\d+)?$/.test(w))return{t:'d',v:parseFloat(w)};if(U[w]!==undefined)return{t:'u',v:U[w]};if(M[w])return{t:'m',v:M[w]};return null}
+function runs(tk){var r=[],i=0;while(i<tk.length){if(!nv(tk[i])){i++;continue}var s=i,tot=0,cur=0,j=i;
+while(j<tk.length){var b=nv(tk[j]);if(b){if(b.t=='m'){tot+=(cur||1)*b.v;cur=0}else cur+=b.v;j++}else if(tk[j]=='و'&&j+1<tk.length&&nv(tk[j+1]))j++;else break}
+r.push({v:tot+cur,s:s,e:j-1});i=j}return r}
+var STOP={};'فروش مغازه حساب باز نسیه چک گرفتم دادم دریافت پرداخت کردم از به مشتری آقای خانم آقا مبلغ تومان تومن عدد برای رو را شد بابت و سررسید شماره رفت برگشت انتقال کارت کارتخوان سایت نقد قسط وام ماهی ماهانه هر ماه خرج هزینه خرید تسویه فیلتر شکن'.split(' ').forEach(function(w){STOP[w]=1});
+var AL={'سپه':'سپه حقوق','حقوق':'سپه حقوق','نقد':'نقد'};
+function findAccs(tx){var l=DB.acc.map(function(a){return[norm(a.n),a.n]});for(var k in AL)l.push([k,AL[k]]);l.sort(function(x,y){return y[0].length-x[0].length});
+var f=[],s=tx;l.forEach(function(p){var i;while((i=s.indexOf(p[0]))>=0){f.push([i,p[1]]);s=s.substring(0,i)+new Array(p[0].length+1).join('#')+s.substring(i+p[0].length)}});
+f.sort(function(a,b){return a[0]-b[0]});return f.map(function(x){return x[1]})}
+function matchCust(tk){var best=null,bs=0;DB.cust.forEach(function(c){var sc=0;norm(c.name).split(' ').forEach(function(w){if(w.length>1&&!STOP[w]&&tk.indexOf(w)>=0)sc++});if(sc>bs){bs=sc;best=c}});return best}
+function guessName(tk){var o=[];tk.forEach(function(w){if(o.length>=2||nv(w)||STOP[w]||MON.indexOf(w)>=0||KM[w]||/^[a-z0-9]+$/i.test(w))return;o.push(w)});return o.join(' ')}
+function cname(id){var c=DB.cust.filter(function(x){return x.id==id})[0];return c?c.name:''}
+
+var P=null;
+function parse(t){var tx=norm(t),tk=tx.split(' '),has=function(re){return re.test(tx)};var rs=runs(tk),used={};P={note:t,ledger:'personal',amount:0};
+tk.forEach(function(w,i){if(w=='شماره'){rs.forEach(function(r){if(r.s==i+1){used[r.s]=1;P.no=tk[i+1]}})}
+var k=MON.indexOf(w);if(w=='اذر')k=8;if(k>=0){P.dm=k+1;rs.forEach(function(r){if(r.e==i-1){P.dd=r.v;used[r.s]=1}if(r.s==i+1&&r.v>=1300&&r.v<1500){P.dy=r.v;used[r.s]=1}})}});
+rs.forEach(function(r){if(!used[r.s]&&r.v>P.amount)P.amount=r.v});
+if(
