@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سرویس‌ها</title>
+<style>
+body{font-family:Tahoma,sans-serif;margin:0;background:#f3f4f6;color:#111}
+header{background:#0f766e;color:#fff;padding:12px;text-align:center;font-size:18px}
+nav{display:flex}nav button{flex:1;padding:12px 2px;border:0;background:#ccfbf1;font-size:15px}
+nav button.on{background:#0f766e;color:#fff}
+section{display:none;padding:12px}section.on{display:block}
+.card{background:#fff;border-radius:10px;padding:12px;margin:8px 0;box-shadow:0 1px 3px #0002}
+button.big{width:100%;padding:16px;font-size:18px;border:0;border-radius:10px;background:#0f766e;color:#fff;margin:6px 0}
+button.alt{background:#b45309}
+button.sm{padding:8px 12px;margin:3px;border:0;border-radius:6px;background:#e5e7eb;font-size:14px}
+.city{display:inline-block;width:31%;margin:1%;padding:12px 0;font-size:15px;border:0;border-radius:8px;background:#ccfbf1}
+input,select{width:100%;padding:10px;margin:4px 0;font-size:16px;box-sizing:border-box}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid #eee;padding:6px 0;font-size:14px}
+.red{color:#b91c1c}.grn{color:#047857}
+</style></head><body>
+<header>سرویس‌ها</header>
+<nav id="nav"></nav>
+
+<section class="on" id="s0">
+<button class="big" onclick="listen()">🎤 بگو و ثبت کن</button>
+<div id="vs" style="font-size:14px;color:#b45309;min-height:18px"></div>
+<div class="card"><input id="txt" placeholder="یا بنویس: اردکان رفت و برگشت"><button class="big alt" onclick="parse($('txt').value)">بررسی</button></div>
+<div class="card"><b>یا یکی رو بزن:</b><div id="cities"></div></div>
+<div class="card" id="prev" style="display:none">
+<div id="sum" style="font-size:17px;font-weight:bold;margin-bottom:6px"></div>
+<select id="p_d"></select>
+<label><input type="checkbox" id="p_r" style="width:auto"> رفت و برگشت</label>
+<div>تعداد دفعات:</div><input id="p_n" type="number" min="1" value="1">
+<button class="big" onclick="save()">تأیید و ذخیره</button>
+<button class="sm" onclick="$('prev').style.display='none'">انصراف</button>
+</div>
+<div class="card">نرخ هر کیلومتر (تومان):<input id="rate" type="number" onchange="setRate()"></div>
+<div class="card" id="bk"></div>
+</section>
+
+<section id="s1"><div id="list"></div></section>
+
+<section id="s2">
+<div class="card"><select id="ry"></select><select id="rm"></select>
+<button class="big" onclick="report()">نمایش گزارش</button></div>
+<div id="rep"></div>
+<div class="card"><b>بکاپ</b><div id="lb" style="font-size:13px;margin:4px 0"></div>
+<button class="big" onclick="backup()">📤 گرفتن بکاپ (بفرست به درایو یا جیمیل)</button>
+<button class="big alt" onclick="$('rf').click()">📥 بازیابی از فایل بکاپ</button>
+<input type="file" id="rf" accept=".json,application/json" style="display:none" onchange="restore(this)"></div>
+</section>
+
+<script>
+function $(i){return document.getElementById(i)}
+var KM={'اردکان':38,'میبد':48,'یزد':120,'فرودگاه یزد':105,'عقدا':23,'مزرعه نو':38};
+var MON=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+var DB;try{DB=JSON.parse(localStorage.getItem('srv')||'{}')}catch(x){DB={}}
+DB.trips=DB.trips||[];DB.rate=DB.rate||10780;
+function store(){localStorage.setItem('srv',JSON.stringify(DB))}
+var FD='۰۱۲۳۴۵۶۷۸۹';
+function fa(n){return String(n).replace(/\d/g,function(d){return FD[d]})}
+function en(s){return String(s).replace(/[۰-۹]/g,function(d){return FD.indexOf(d)}).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)})}
+function money(n){return fa(Math.round(n).toLocaleString('en-US'))}
+function norm(t){return en(t).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,' ').replace(/[،؛,؟?!.]/g,' ').replace(/\s+/g,' ').trim()}
+function g2j(gy,gm,gd){var g=[0,31,59,90,120,151,181,212,243,273,304,334],jy;if(gy>1600){jy=979;gy-=1600}else{jy=0;gy-=621}
+var gy2=gm>2?gy+1:gy;var days=365*gy+Math.floor((gy2+3)/4)-Math.floor((gy2+99)/100)+Math.floor((gy2+399)/400)-80+gd+g[gm-1];
+jy+=33*Math.floor(days/12053);days%=12053;jy+=4*Math.floor(days/1461);days%=1461;
+if(days>365){jy+=Math.floor((days-1)/365);days=(days-1)%365}
+var jm=days<186?1+Math.floor(days/31):7+Math.floor((days-186)/30);var jd=1+(days<186?days%31:(days-186)%30);return[jy,jm,jd]}
+function toJ(d){return g2j(d.getFullYear(),d.getMonth()+1,d.getDate())}
+
+var T=['ثبت','لیست','گزارش و بکاپ'];
+T.forEach(function(t,i){$('nav').innerHTML+='<button onclick="tab('+i+')">'+t+'</button>'});
+function tab(i){document.querySelectorAll('section').forEach(function(s,k){s.className=k==i?'on':''});
+document.querySelectorAll('nav button').forEach(function(b,k){b.className=k==i?'on':''});
+if(i==0)bkBox();if(i==1)showList();if(i==2)bkInfo()}
+tab(0);
+function setRate(){DB.rate=Number(en($('rate').value))||DB.rate;store()}
+$('rate').value=DB.rate;
+
+Object.keys(KM).forEach(function(d){
+$('cities').innerHTML+='<button class="city" onclick="pick(\''+d+'\')">'+d+'<br><small>'+fa(KM[d])+' km</small></button>';
+$('p_d').innerHTML+='<option>'+d+'</option>'});
+
+var W={'یک':1,'یکی':1,'دو':2,'دوتا':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'هفت':7,'هشت':8};
+var P=null;
+function pick(d){P={dest:d,round:false,n:1};showP()}
+function parse(t){var tx=norm(t),d='';
+if(/فرودگاه/.test(tx))d='فرودگاه یزد';else if(/اردکان/.test(tx))d='اردکان';else if(/میبد/.test(tx))d='میبد';
+else if(/عقدا|اقدا|آقدا|اغدا/.test(tx))d='عقدا';else if(/مزرعه/.test(tx))d='مزرعه نو';else if(/یزد/.test(tx))d='یزد';
+if(!d){$('vs').textContent='مقصد رو نفهمیدم. یکی از شهرها رو بگو یا بزن';return}
+var round=/برگشت|دو ?طرفه/.test(tx),n=1;
+tx.replace(/دو ?طرفه/g,' ').split(' ').some(function(w){if(/^\d+$/.test(w)){n=+w;return true}if(W[w]){n=W[w];return true}return false});
+$('vs').textContent='';P={dest:d,round:round,n:n};showP()}
+function sumP(){var k=KM[P.dest]*(P.round?2:1)*P.n;
+$('sum').textContent='سرویس '+P.dest+(P.round?'، رفت و برگشت':'، یک‌طرفه')+(P.n>1?'، '+fa(P.n)+' بار':'')+'، '+fa(k)+' کیلومتر، '+money(k*DB.rate)+' تومان'}
+function showP(){$('prev').style.display='block';$('p_d').value=P.dest;$('p_r').checked=P.round;$('p_n').value=P.n;sumP()}
+$('p_d').onchange=$('p_r').onchange=$('p_n').oninput=function(){P.dest=$('p_d').value;P.round=$('p_r').checked;P.n=Math.max(1,Number(en($('p_n').value))||1);sumP()};
+
+function listen(){var R=window.SpeechRecognition||window.webkitSpeechRecognition,st=$('vs');
+if(!R){st.textContent='این مرورگر صدا رو پشتیبانی نمی‌کنه. تو کروم باز کن';return}
+st.textContent='در حال راه‌اندازی میکروفون...';
+try{var r=new R();r.lang='fa-IR';r.interimResults=false;r.maxAlternatives=1;
+r.onstart=function(){st.textContent='🎙 گوش می‌دم... بگو'};
+r.onresult=function(e){var s=e.results[0][0].transcript;$('txt').value=s;parse(s)};
+r.onerror=function(e){var m={'not-allowed':'اجازه‌ی میکروفون نیست. تو تنظیمات کروم برای این سایت روشنش کن','service-not-allowed':'این‌جا صدا کار نمی‌کنه. آدرس رو مستقیم تو کروم باز کن','no-speech':'صدایی نشنیدم، دوباره بزن','audio-capture':'میکروفون دست یه برنامه‌ی دیگه‌ست (مثلاً تماس). اون رو ببند','network':'برای تشخیص صدا اینترنت لازمه'};st.textContent=m[e.error]||('خطا: '+e.error)};
+r.onend=function(){if(st.textContent.indexOf('گوش')>=0)st.textContent='چیزی ضبط نشد، دوباره بزن'};
+r.start()}catch(x){st.textContent='خطا: '+x.message}}
+
+function save(){var now=new Date(),day=new Date(now);
+if(now.getHours()<4&&confirm('الان بعد از نیمه‌شبه. این سرویس مال دیروزه؟ (تأیید = دیروز)'))day.setDate(day.getDate()-1);
+var j=toJ(day),km=KM[P.dest]*(P.round?2:1)*P.n;
+DB.trips.push({id:Date.now(),dest:P.dest,round:P.round,n:P.n,km:km,rate:DB.rate,amount:km*DB.rate,jy:j[0],jm:j[1],jd:j[2],time:now.getHours()+':'+('0'+now.getMinutes()).slice(-2)});
+store();$('prev').style.display='none';$('txt').value='';bkBox();alert('ذخیره شد')}
+
+function showList(){var h='';DB.trips.slice().reverse().slice(0,100).forEach(function(t){
+h+='<div class="card"><div class="row"><b>'+t.dest+(t.round?' (رفت و برگشت)':'')+(t.n>1?' × '+fa(t.n):'')+'</b><span>'+money(t.amount)+' تومان</span></div><div style="font-size:13px">'+fa(t.jd)+' '+MON[t.jm-1]+' '+fa(t.jy)+'، '+fa(t.time)+' | '+fa(t.km)+' کیلومتر</div><button class="sm" onclick="del('+t.id+')">حذف</button></div>'});
+$('list').innerHTML=h||'<div class="card">هنوز سرویسی ثبت نشده</div>'}
+function del(id){if(confirm('حذف شود؟')){DB.trips=DB.trips.filter(function(t){return t.id!=id});store();showList()}}
+
+var cj=toJ(new Date());
+for(var y=cj[0]-2;y<=cj[0]+1;y++)$('ry').innerHTML+='<option value="'+y+'">'+fa(y)+'</option>';$('ry').value=cj[0];
+MON.forEach(function(m,i){$('rm').innerHTML+='<option value="'+(i+1)+'">'+m+'</option>'});$('rm').value=cj[1];
+function report(){var y=+$('ry').value,m=+$('rm').value,c={},cnt=0,km=0,tot=0;
+DB.trips.forEach(function(t){if(t.jy!=y||t.jm!=m)return;c[t.dest]=(c[t.dest]||0)+t.n;cnt+=t.n;km+=t.km;tot+=t.amount});
+var h='<div class="card"><b>'+MON[m-1]+' '+fa(y)+'</b>';
+Object.keys(KM).forEach(function(d){h+='<div class="row"><span>'+d+'</span><span>'+fa(c[d]||0)+' سرویس</span></div>'});
+h+='<div class="row"><b>جمع سرویس</b><b>'+fa(cnt)+'</b></div><div class="row"><b>کل کیلومتر</b><b>'+fa(km)+'</b></div><div class="row"><b>مبلغ کل</b><b>'+money(tot)+' تومان</b></div>';
+h+='<button class="big alt" onclick="csv('+y+','+m+')">📊 فایل اکسل این ماه</button></div>';$('rep').innerHTML=h}
+function csv(y,m){var rows=['تاریخ,ساعت,مقصد,نوع,تعداد,کیلومتر,مبلغ'];
+DB.trips.forEach(function(t){if(t.jy==y&&t.jm==m)rows.push([t.jy+'/'+t.jm+'/'+t.jd,t.time,t.dest,t.round?'رفت و برگشت':'یک‌طرفه',t.n,t.km,t.amount].join(','))});
+shareFile('services-'+y+'-'+m+'.csv','text/csv','\ufeff'+rows.join('\n'))}
+
+function shareFile(name,type,text){var blob=new Blob([text],{type:type}),f=null;
+try{f=new File([blob],name,{type:type})}catch(x){}
+if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(function(){})}
+else{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();alert('فایل دانلود شد: '+name)}}
+function bkOld(){return !DB.last||Date.now()-DB.last>864e5}
+function bkBox(){$('bk').innerHTML=bkOld()?'<span class="red">⚠️ تو ۲۴ ساعت گذشته بکاپ نگرفتی (تب گزارش و بکاپ)</span>':'<span class="grn">✅ بکاپ امروز گرفته شده</span>'}
+function bkInfo(){var d=DB.last?new Date(DB.last):null,j=d?toJ(d):null;
+$('lb').textContent=d?'آخرین بکاپ: '+fa(j[2])+' '+MON[j[1]-1]+' '+fa(j[0])+'، '+fa(d.getHours()+':'+('0'+d.getMinutes()).slice(-2)):'هنوز بکاپ نگرفتی'}
+function backup(){var j=toJ(new Date());DB.last=Date.now();store();
+shareFile('services-backup-'+j[0]+'-'+j[1]+'-'+j[2]+'.json','application/json',JSON.stringify(DB));bkInfo();bkBox()}
+function restore(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();
+r.onload=function(){try{var d=JSON.parse(r.result);if(!d.trips)throw 1;
+if(confirm('اطلاعات فعلی با این بکاپ جایگزین می‌شه. ادامه بدم؟')){localStorage.setItem('srv',JSON.stringify(d));location.reload()}}
+catch(x){alert('این فایل، بکاپ معتبر نیست')}inp.value=''};r.readAsText(f)}
+bkBox();
+</script></body></html>
