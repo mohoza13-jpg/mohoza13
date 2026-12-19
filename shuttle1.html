@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang='fa' dir='rtl'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,user-scalable=no'><title>سرویس‌ها</title>
+<script src='https://accounts.google.com/gsi/client' async></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:Tahoma,sans-serif;margin:0;background:#eef2f3;color:#16232b}
+header{background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;padding:18px 16px;font-size:21px;font-weight:bold;border-radius:0 0 22px 22px;box-shadow:0 4px 14px #0f766e55}
+main{padding:12px;padding-bottom:140px}
+.card{background:#fff;border-radius:18px;padding:14px;margin:10px 0;box-shadow:0 2px 8px #0000000f}
+button{font:inherit;padding:11px 16px;border:0;border-radius:14px;background:#0f766e;color:#fff;margin:3px}
+button.g{background:#64748b}button.r{background:#dc2626;padding:6px 12px;font-size:13px}
+#mic{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:240px;height:74px;border-radius:24px;font-size:19px;margin:0;box-shadow:0 6px 18px #0f766e88;user-select:none;-webkit-user-select:none;touch-action:none;background:linear-gradient(135deg,#14b8a6,#0f766e)}
+#mic.on{background:linear-gradient(135deg,#ef4444,#b91c1c);box-shadow:0 6px 18px #b91c1c88}
+input,select{font:inherit;padding:10px;width:100%;margin:5px 0;border:1px solid #cbd5e1;border-radius:12px;background:#fff}
+nav{display:flex;gap:6px;margin-top:4px}nav button{flex:1;background:#dbe4e6;color:#16232b;margin:0}nav button.on{background:#0f766e;color:#fff}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tag{background:#ccfbf1;color:#0f766e;border-radius:10px;padding:2px 8px;font-size:12px}
+.day{font-weight:bold;color:#0f766e;margin:16px 4px 4px}
+.sub{color:#475569;font-size:14px}
+.trip{border-bottom:1px solid #e2e8f0;padding:8px 0}.trip:last-child{border:0}
+#dlg{display:none;position:fixed;inset:0;background:#0009;align-items:center;justify-content:center;padding:16px;z-index:9}
+#dlg .card{width:100%;max-width:420px}
+#live{min-height:22px;color:#475569;font-size:14px;text-align:center;position:fixed;bottom:100px;left:0;right:0;pointer-events:none}
+</style></head><body>
+<header>🚐 سرویس‌ها</header>
+<main>
+<nav><button id='t1' class='on' onclick='tab(1)'>لیست</button><button id='t2' onclick='tab(2)'>گزارش</button><button id='t3' onclick='tab(3)'>بکاپ و تنظیمات</button></nav>
+<section id='s1'><div id='list'></div></section>
+<section id='s2' style='display:none'>
+<div class='card'>از تاریخ<input id='rf' placeholder='1405/09/01' dir='ltr'>تا تاریخ<input id='rt' placeholder='1405/09/30' dir='ltr'><button onclick='report()'>نشون بده</button><button class='g' onclick='csv()'>خروجی اکسل</button></div>
+<div id='rep'></div></section>
+<section id='s3' style='display:none'>
+<div class='card'>نرخ هر کیلومتر (تومان)<input id='rate' type='number' onchange='D.rate=+this.value;save()'></div>
+<div class='card'><button onclick='drive()'>بکاپ تو گوگل درایو</button><button class='g' onclick='dl()'>ذخیره فایل بکاپ تو گوشی</button>
+<p>برگردوندن از فایل بکاپ</p><input type='file' id='rf2' accept='.json' onchange='restore(this)'></div>
+<div class='card'>Client ID گوگل (برای بکاپ درایو)<input id='cid' dir='ltr' onchange='D.cid=this.value.trim();save()'></div>
+</section>
+</main>
+<div id='live'></div>
+<button id='mic'>🎤 نگه دار و بگو</button>
+<div id='dlg'><div class='card'>
+<b>تأیید سرویس</b>
+<select id='dc'></select>
+<label><input type='checkbox' id='dr' style='width:auto'> رفت و برگشت</label>
+مسافر<input id='dn'>
+تاریخ<input id='dd' dir='ltr'>
+<button class='g' onclick='setd(0)'>امروز</button><button class='g' onclick='setd(-1)'>دیروز</button>
+<div id='dsum' style='margin:8px 0'></div>
+<button onclick='saveDlg()'>ذخیره</button><button class='r' onclick='closeDlg()'>لغو</button>
+<div class='sub'>با صدا بگو «آره» یا «نه»</div>
+</div></div>
+<script>
+const CITIES=[['فرودگاه یزد',105,/فرودگاه/],['مزرعه نو',38,/مزرعه *نو/],['اردکان',38,/اردکان/],['میبد',48,/میبد/],['یزد',120,/یزد/],['عقدا',23,/عقدا/]];
+const MONTHS=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+let D=JSON.parse(localStorage.sv||JSON.stringify({trips:[],rate:10780,cid:''}));
+const save=()=>localStorage.sv=JSON.stringify(D);
+const $=s=>document.querySelector(s);
+const fa=n=>Number(n).toLocaleString('fa-IR');
+const en=s=>s.replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+const pad=n=>String(n).padStart(2,'0');
+function g2j(gy,gm,gd){var g=[0,31,59,90,120,151,181,212,243,273,304,334];var gy2=gm>2?gy+1:gy;var days=355666+365*gy+Math.floor((gy2+3)/4)-Math.floor((gy2+99)/100)+Math.floor((gy2+399)/400)+gd+g[gm-1];var jy=-1595+33*Math.floor(days/12053);days%=12053;jy+=4*Math.floor(days/1461);days%=1461;if(days>365){jy+=Math.floor((days-1)/365);days=(days-1)%365}var jm=days<186?1+Math.floor(days/31):7+Math.floor((days-186)/30);var jd=1+(days<186?days%31:(days-186)%30);return[jy,jm,jd]}
+function today(off=0){const d=new Date();d.setDate(d.getDate()+off);return g2j(d.getFullYear(),d.getMonth()+1,d.getDate())}
+const fmt=j=>j[0]+'/'+pad(j[1])+'/'+pad(j[2]);
+const U=['','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه','ده','یازده','دوازده','سیزده','چهارده','پانزده','شانزده','هفده','هجده','نوزده'];
+const NUM={};
+for(let i=1;i<=31;i++){let w=i<20?U[i]:i<30?(i==20?'بیست':'بیست و '+U[i-20]):(i==30?'سی':'سی و '+U[i-30]);NUM[w+'م']=i;if(i>9)NUM[w]=i}
+NUM['سوم']=3;
+function parse(t){
+ t=en(t).replace(/ي/g,'ی').replace(/ك/g,'ك'.replace('ك','ک')).replace(new RegExp(String.fromCharCode(8204),'g'),' ').replace(/پونزده/g,'پانزده');
+ const r={city:'',round:false,name:'',date:null};
+ for(const c of CITIES){if(c[2].test(t)){r.city=c[0];t=t.replace(c[2],' ');if(c[0]=='فرودگاه یزد')t=t.replace(/یزد/,' ');break}}
+ const RB=/رفت *و *برگشت|دو *طرفه|برگشت/g;
+ if(RB.test(t)){r.round=true;t=t.replace(RB,' ')}
+ Object.keys(NUM).sort((a,b)=>b.length-a.length).forEach(w=>{t=t.replace(new RegExp('(^| )'+w+'(?= |$)','g'),'$1'+NUM[w])});
+ const td=today();let m;
+ if(/پریروز/.test(t)){r.date=today(-2);t=t.replace(/پریروز/,' ')}
+ else if(/دیروز/.test(t)){r.date=today(-1);t=t.replace(/دیروز/,' ')}
+ else if(/امروز/.test(t)){r.date=td;t=t.replace(/امروز/,' ')}
+ else if(m=t.match(/([0-9]+) *روز *(پیش|قبل)/)){r.date=today(-m[1]);t=t.replace(m[0],' ')}
+ else if(m=t.match(new RegExp('([0-9]{1,2}) *('+MONTHS.join('|')+')'))){const mo=MONTHS.indexOf(m[2])+1;let y=td[0];if(mo>td[1])y--;r.date=[y,mo,+m[1]];t=t.replace(m[0],' ')}
+ else if(m=t.match(/(^| )([0-9]{1,2})(?= |$)/)){let d=+m[2],mo=td[1],y=td[0];if(d>=1&&d<=31){if(d>td[2]){mo--;if(mo<1){mo=12;y--}}r.date=[y,mo,d];t=t.replace(m[0],' ')}}
+ r.name=t.split(/ +/).filter(w=>w&&!/^(سرویس|رفتم|بردم|رفت|برای|به|از|مسافر|مسافرم|با|بود|رو|را|و|تو|در|تاریخ|ثبت|کن|یه|یک)$/.test(w)).join(' ');
+ return r}
+function kmOf(c,rd){const x=CITIES.find(a=>a[0]==c);return x?x[1]*(rd?2:1):0}
+let rec=null,held=false,buf='',done=true;
+function SR(){return window.SpeechRecognition||window.webkitSpeechRecognition}
+function startRec(){
+ const S=SR();if(!S){alert('مرورگر صدا رو پشتیبانی نمیکنه');return}
+ held=true;done=false;buf='';$('#mic').classList.add('on');$('#mic').textContent='دارم گوش میدم...';run(S)}
+function run(S){
+ const base=buf;rec=new S();rec.lang='fa-IR';rec.continuous=true;rec.interimResults=true;
+ rec.onresult=e=>{let f='',i='';for(let k=0;k<e.results.length;k++){const r=e.results[k];if(r.isFinal)f+=r[0].transcript+' ';else i+=r[0].transcript}buf=base+f;$('#live').textContent=buf+i};
+ rec.onend=()=>{if(held)run(S);else finish()};
+ rec.onerror=()=>{};
+ try{rec.start()}catch(e){}}
+function stopRec(){
+ if(!held)return;held=false;$('#mic').classList.remove('on');$('#mic').textContent='🎤 نگه دار و بگو';
+ try{rec.stop()}catch(e){finish()};setTimeout(finish,1500)}
+function finish(){
+ if(done)return;done=true;$('#live').textContent='';const t=buf.trim();buf='';if(t)openDlg(parse(t))}
+const mb=$('#mic');
+mb.addEventListener('pointerdown',e=>{e.preventDefault();try{mb.setPointerCapture(e.pointerId)}catch(x){}startRec()});
+mb.addEventListener('pointerup',stopRec);
+mb.addEventListener('pointercancel',stopRec);
+mb.addEventListener('contextmenu',e=>e.preventDefault());
+function openDlg(r){
+ $('#dc').innerHTML=CITIES.map(c=>`<option ${c[0]==r.city?'selected':''}>${c[0]}</option>`).join('');
+ if(!r.city)$('#dc').selectedIndex=-1;
+ $('#dr').checked=r.round;$('#dn').value=r.name;$('#dd').value=fmt(r.date||today());
+ $('#dlg').style.display='flex';sum();
+ ['dc','dr','dn','dd'].forEach(i=>$('#'+i).oninput=sum);
+ const S=SR();if(!S)return;const q=new S();q.lang='fa-IR';
+ q.onresult=e=>{const t=e.results[0][0].transcript;if(/آره|بله|ذخیره|اوکی|تایید|درسته/.test(t))saveDlg();else if(/نه|نخیر|لغو|بیخیال/.test(t))closeDlg()};
+ q.onerror=()=>{};try{q.start()}catch(x){}}
+function sum(){const k=kmOf($('#dc').value,$('#dr').checked);$('#dsum').textContent=fa(k)+' کیلومتر، '+fa(k*D.rate)+' تومان'}
+function setd(o){$('#dd').value=fmt(today(o))}
+function closeDlg(){$('#dlg').style.display='none'}
+function saveDlg(){
+ if($('#dlg').style.display!='flex')return;
+ const c=$('#dc').value;if(!c){alert('شهر مشخص نیست');return}
+ const rd=$('#dr').checked,k=kmOf(c,rd),n=new Date();
+ D.trips.push({id:Date.now(),date:en($('#dd').value),time:pad(n.getHours())+':'+pad(n.getMinutes()),city:c,round:rd,name:$('#dn').value,km:k,amount:k*D.rate,ts:Date.now()});
+ save();closeDlg();render()}
+function tripHtml(t,withDel){
+ return `<div class='trip'><div class='row'><b>${t.city}</b><span class='tag'>${t.round?'رفت و برگشت':'یک‌طرفه'}</span></div>`+
+ `<div class='sub'>${t.name?'مسافر: '+t.name+' | ':''}${fa(t.km)} کیلومتر | ${fa(t.amount)} تومان</div>`+
+ (withDel?`<div class='row'><span class='sub'>ثبت: ${fa(t.time)}</span><button class='r' onclick='del(${t.id})'>حذف</button></div>`:'')+`</div>`}
+function byDay(arr,asc){
+ const L=[...arr].sort((a,b)=>(a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts)*(asc?1:-1));
+ const days=[];L.forEach(t=>{let d=days[days.length-1];if(!d||d.date!=t.date){d={date:t.date,list:[]};days.push(d)}d.list.push(t)});return days}
+function render(){
+ $('#list').innerHTML=byDay(D.trips,false).map(d=>`<div class='day'>${fa(d.date)}</div><div class='card'>${d.list.map(t=>tripHtml(t,true)).join('')}</div>`).join('')||'<div class=\'card\'>هنوز سرویسی ثبت نشده. دکمه رو نگه دار و بگو.</div>';
+ $('#rate').value=D.rate;$('#cid').value=D.cid||''}
+function del(id){if(confirm('حذف بشه؟')){D.trips=D.trips.filter(t=>t.id!=id);save();render()}}
+function tab(n){[1,2,3].forEach(i=>{$('#s'+i).style.display=i==n?'':'none';$('#t'+i).className=i==n?'on':''})}
+function rows(){const f=en($('#rf').value||'0000/00/00'),t=en($('#rt').value||'9999/99/99');return D.trips.filter(x=>x.date>=f&&x.date<=t)}
+function report(){
+ const R=rows(),by={};
+ R.forEach(x=>{const k=x.city+(x.round?' (رفت و برگشت)':' (یک‌طرفه)');const b=by[k]=by[k]||{n:0,k:0,a:0};b.n++;b.k+=x.km;b.a+=x.amount});
+ let h=`<div class='card'><b>تعداد به تفکیک شهر و نوع سرویس</b>`+Object.keys(by).map(k=>`<div class='trip'><div class='row'><b>${k}</b><span class='tag'>${fa(by[k].n)} بار</span></div><div class='sub'>${fa(by[k].k)} کیلومتر | ${fa(by[k].a)} تومان</div></div>`).join('')+`</div>`;
+ h+=`<div class='card'><b>جمع کل</b><div class='sub'>${fa(R.length)} سرویس | ${fa(R.reduce((s,x)=>s+x.km,0))} کیلومتر | ${fa(R.reduce((s,x)=>s+x.amount,0))} تومان</div></div>`;
+ h+=`<div class='card'><b>ریز سرویس‌ها به ترتیب تاریخ</b></div>`+byDay(R,true).map(d=>`<div class='day'>${fa(d.date)} (${fa(d.list.length)} سرویس)</div><div class='card'>${d.list.map(t=>tripHtml(t,false)).join('')}</div>`).join('');
+ $('#rep').innerHTML=h}
+function csv(){
+ const NL=String.fromCharCode(10);let s=String.fromCharCode(65279)+'تاریخ,ساعت ثبت,شهر,رفت و برگشت,مسافر,کیلومتر,مبلغ'+NL;
+ byDay(rows(),true).forEach(d=>d.list.forEach(x=>s+=[x.date,x.time,x.city,x.round?'بله':'خیر',x.name,x.km,x.amount].join(',')+NL));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download='sarvis-report.csv';a.click()}
+const bfile=()=>new Blob([JSON.stringify(D)],{type:'application/json'});
+const bname=()=>'sarvis-backup-'+fmt(today()).split('/').join('-')+'.json';
+function dl(){const a=document.createElement('a');a.href=URL.createObjectURL(bfile());a.download=bname();a.click()}
+function drive(){
+ if(!D.cid){alert('اول Client ID گوگل رو تو همین صفحه بذار');return}
+ if(!window.google){alert('اینترنت لازمه');return}
+ google.accounts.oauth2.initTokenClient({client_id:D.cid,scope:'https://www.googleapis.com/auth/drive.file',callback:async tk=>{
+  if(!tk.access_token){alert('اجازه داده نشد');return}
+  const f=new FormData();f.append('metadata',new Blob([JSON.stringify({name:bname(),mimeType:'application/json'})],{type:'application/json'}));f.append('file',bfile());
+  const res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{Authorization:'Bearer '+tk.access_token},body:f});
+  alert(res.ok?'بکاپ تو درایو ذخیره شد':'خطا تو گرفتن بکاپ')}}).requestAccessToken()}
+function restore(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.trips)throw 0;if(confirm('اطلاعات فعلی با بکاپ عوض بشه؟')){D=x;save();render()}}catch(e){alert('فایل درست نیست')}};r.readAsText(f)}
+render();
+</script></body></html>
