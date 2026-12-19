@@ -16,8 +16,9 @@ nav{display:flex;gap:6px;margin-top:4px}nav button{flex:1;background:#dbe4e6;col
 .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .tag{background:#ccfbf1;color:#0f766e;border-radius:10px;padding:2px 8px;font-size:12px}
 .day{font-weight:bold;color:#0f766e;margin:16px 4px 4px}
-.sub{color:#475569;font-size:14px}
-.trip{border-bottom:1px solid #e2e8f0;padding:8px 0}.trip:last-child{border:0}
+.sub{color:#475569;font-size:14px;margin:3px 0}
+.trip{border-bottom:1px solid #e2e8f0;padding:10px 0}.trip:last-child{border:0}
+.dt{background:#f1f5f9;border-radius:10px;padding:6px 10px;margin-top:6px;font-size:13px;color:#334155}
 #dlg{display:none;position:fixed;inset:0;background:#0009;align-items:center;justify-content:center;padding:16px;z-index:9}
 #dlg .card{width:100%;max-width:420px}
 #live{min-height:22px;color:#475569;font-size:14px;text-align:center;position:fixed;bottom:100px;left:0;right:0;pointer-events:none}
@@ -27,7 +28,7 @@ nav{display:flex;gap:6px;margin-top:4px}nav button{flex:1;background:#dbe4e6;col
 <nav><button id='t1' class='on' onclick='tab(1)'>لیست</button><button id='t2' onclick='tab(2)'>گزارش</button><button id='t3' onclick='tab(3)'>بکاپ و تنظیمات</button></nav>
 <section id='s1'><div id='list'></div></section>
 <section id='s2' style='display:none'>
-<div class='card'>از تاریخ<input id='rf' placeholder='1405/09/01' dir='ltr'>تا تاریخ<input id='rt' placeholder='1405/09/30' dir='ltr'><button onclick='report()'>نشون بده</button><button class='g' onclick='csv()'>خروجی اکسل</button></div>
+<div class='card'>از تاریخ سرویس<input id='rf' placeholder='1405/09/01' dir='ltr'>تا تاریخ سرویس<input id='rt' placeholder='1405/09/30' dir='ltr'><button onclick='report()'>نشون بده</button><button class='g' onclick='csv()'>خروجی اکسل</button></div>
 <div id='rep'></div></section>
 <section id='s3' style='display:none'>
 <div class='card'>نرخ هر کیلومتر (تومان)<input id='rate' type='number' onchange='D.rate=+this.value;save()'></div>
@@ -43,7 +44,7 @@ nav{display:flex;gap:6px;margin-top:4px}nav button{flex:1;background:#dbe4e6;col
 <select id='dc'></select>
 <label><input type='checkbox' id='dr' style='width:auto'> رفت و برگشت</label>
 مسافر<input id='dn'>
-تاریخ<input id='dd' dir='ltr'>
+تاریخ سرویس<input id='dd' dir='ltr'>
 <button class='g' onclick='setd(0)'>امروز</button><button class='g' onclick='setd(-1)'>دیروز</button>
 <div id='dsum' style='margin:8px 0'></div>
 <button onclick='saveDlg()'>ذخیره</button><button class='r' onclick='closeDlg()'>لغو</button>
@@ -55,18 +56,20 @@ const MONTHS=['فروردین','اردیبهشت','خرداد','تیر','مرد�
 let D=JSON.parse(localStorage.sv||JSON.stringify({trips:[],rate:10780,cid:''}));
 const save=()=>localStorage.sv=JSON.stringify(D);
 const $=s=>document.querySelector(s);
-const fa=n=>Number(n).toLocaleString('fa-IR');
+const fa=n=>(typeof n=='number'?n.toLocaleString('en-US'):String(n)).replace(/[0-9]/g,c=>'۰۱۲۳۴۵۶۷۸۹'[c]).replace(/,/g,'٬');
 const en=s=>s.replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
 const pad=n=>String(n).padStart(2,'0');
 function g2j(gy,gm,gd){var g=[0,31,59,90,120,151,181,212,243,273,304,334];var gy2=gm>2?gy+1:gy;var days=355666+365*gy+Math.floor((gy2+3)/4)-Math.floor((gy2+99)/100)+Math.floor((gy2+399)/400)+gd+g[gm-1];var jy=-1595+33*Math.floor(days/12053);days%=12053;jy+=4*Math.floor(days/1461);days%=1461;if(days>365){jy+=Math.floor((days-1)/365);days=(days-1)%365}var jm=days<186?1+Math.floor(days/31):7+Math.floor((days-186)/30);var jd=1+(days<186?days%31:(days-186)%30);return[jy,jm,jd]}
 function today(off=0){const d=new Date();d.setDate(d.getDate()+off);return g2j(d.getFullYear(),d.getMonth()+1,d.getDate())}
 const fmt=j=>j[0]+'/'+pad(j[1])+'/'+pad(j[2]);
+function regOf(t){if(t.reg)return t.reg;const d=new Date(t.ts||Date.now());return fmt(g2j(d.getFullYear(),d.getMonth()+1,d.getDate()))}
+function timeOf(t){if(t.time)return t.time;const d=new Date(t.ts||0);return t.ts?pad(d.getHours())+':'+pad(d.getMinutes()):'—'}
 const U=['','یک','دو','سه','چهار','پنج','شش','هفت','هشت','نه','ده','یازده','دوازده','سیزده','چهارده','پانزده','شانزده','هفده','هجده','نوزده'];
 const NUM={};
 for(let i=1;i<=31;i++){let w=i<20?U[i]:i<30?(i==20?'بیست':'بیست و '+U[i-20]):(i==30?'سی':'سی و '+U[i-30]);NUM[w+'م']=i;if(i>9)NUM[w]=i}
 NUM['سوم']=3;
 function parse(t){
- t=en(t).replace(/ي/g,'ی').replace(/ك/g,'ك'.replace('ك','ک')).replace(new RegExp(String.fromCharCode(8204),'g'),' ').replace(/پونزده/g,'پانزده');
+ t=en(t).replace(/ي/g,'ی').replace(new RegExp(String.fromCharCode(8204),'g'),' ').replace(/پونزده/g,'پانزده');
  const r={city:'',round:false,name:'',date:null};
  for(const c of CITIES){if(c[2].test(t)){r.city=c[0];t=t.replace(c[2],' ');if(c[0]=='فرودگاه یزد')t=t.replace(/یزد/,' ');break}}
  const RB=/رفت *و *برگشت|دو *طرفه|برگشت/g;
@@ -119,17 +122,20 @@ function saveDlg(){
  if($('#dlg').style.display!='flex')return;
  const c=$('#dc').value;if(!c){alert('شهر مشخص نیست');return}
  const rd=$('#dr').checked,k=kmOf(c,rd),n=new Date();
- D.trips.push({id:Date.now(),date:en($('#dd').value),time:pad(n.getHours())+':'+pad(n.getMinutes()),city:c,round:rd,name:$('#dn').value,km:k,amount:k*D.rate,ts:Date.now()});
+ D.trips.push({id:Date.now(),date:en($('#dd').value),reg:fmt(today()),time:pad(n.getHours())+':'+pad(n.getMinutes()),city:c,round:rd,name:$('#dn').value,km:k,amount:k*D.rate,ts:Date.now()});
  save();closeDlg();render()}
 function tripHtml(t,withDel){
+ const rg=regOf(t),same=rg==t.date;
  return `<div class='trip'><div class='row'><b>${t.city}</b><span class='tag'>${t.round?'رفت و برگشت':'یک‌طرفه'}</span></div>`+
- `<div class='sub'>${t.name?'مسافر: '+t.name+' | ':''}${fa(t.km)} کیلومتر | ${fa(t.amount)} تومان</div>`+
- (withDel?`<div class='row'><span class='sub'>ثبت: ${fa(t.time)}</span><button class='r' onclick='del(${t.id})'>حذف</button></div>`:'')+`</div>`}
+ `<div class='sub'>مسافر: ${t.name||'—'}</div>`+
+ `<div class='sub'>مسافت: ${fa(t.km)} کیلومتر | مبلغ: ${fa(t.amount)} تومان</div>`+
+ `<div class='dt'>${same?'تاریخ سرویس و ثبت: '+fa(t.date):'تاریخ سرویس: '+fa(t.date)+'<br>تاریخ ثبت: '+fa(rg)}<br>ساعت ثبت: ${fa(timeOf(t))}</div>`+
+ (withDel?`<div class='row' style='margin-top:6px'><span></span><button class='r' onclick='del(${t.id})'>حذف</button></div>`:'')+`</div>`}
 function byDay(arr,asc){
- const L=[...arr].sort((a,b)=>(a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts)*(asc?1:-1));
+ const L=[...arr].sort((a,b)=>(a.date<b.date?-1:a.date>b.date?1:(a.ts||0)-(b.ts||0))*(asc?1:-1));
  const days=[];L.forEach(t=>{let d=days[days.length-1];if(!d||d.date!=t.date){d={date:t.date,list:[]};days.push(d)}d.list.push(t)});return days}
 function render(){
- $('#list').innerHTML=byDay(D.trips,false).map(d=>`<div class='day'>${fa(d.date)}</div><div class='card'>${d.list.map(t=>tripHtml(t,true)).join('')}</div>`).join('')||'<div class=\'card\'>هنوز سرویسی ثبت نشده. دکمه رو نگه دار و بگو.</div>';
+ $('#list').innerHTML=byDay(D.trips,false).map(d=>`<div class='day'>سرویس‌های ${fa(d.date)}</div><div class='card'>${d.list.map(t=>tripHtml(t,true)).join('')}</div>`).join('')||`<div class='card'>هنوز سرویسی ثبت نشده. دکمه رو نگه دار و بگو.</div>`;
  $('#rate').value=D.rate;$('#cid').value=D.cid||''}
 function del(id){if(confirm('حذف بشه؟')){D.trips=D.trips.filter(t=>t.id!=id);save();render()}}
 function tab(n){[1,2,3].forEach(i=>{$('#s'+i).style.display=i==n?'':'none';$('#t'+i).className=i==n?'on':''})}
@@ -139,11 +145,11 @@ function report(){
  R.forEach(x=>{const k=x.city+(x.round?' (رفت و برگشت)':' (یک‌طرفه)');const b=by[k]=by[k]||{n:0,k:0,a:0};b.n++;b.k+=x.km;b.a+=x.amount});
  let h=`<div class='card'><b>تعداد به تفکیک شهر و نوع سرویس</b>`+Object.keys(by).map(k=>`<div class='trip'><div class='row'><b>${k}</b><span class='tag'>${fa(by[k].n)} بار</span></div><div class='sub'>${fa(by[k].k)} کیلومتر | ${fa(by[k].a)} تومان</div></div>`).join('')+`</div>`;
  h+=`<div class='card'><b>جمع کل</b><div class='sub'>${fa(R.length)} سرویس | ${fa(R.reduce((s,x)=>s+x.km,0))} کیلومتر | ${fa(R.reduce((s,x)=>s+x.amount,0))} تومان</div></div>`;
- h+=`<div class='card'><b>ریز سرویس‌ها به ترتیب تاریخ</b></div>`+byDay(R,true).map(d=>`<div class='day'>${fa(d.date)} (${fa(d.list.length)} سرویس)</div><div class='card'>${d.list.map(t=>tripHtml(t,false)).join('')}</div>`).join('');
+ h+=`<div class='card'><b>ریز سرویس‌ها به ترتیب تاریخ</b></div>`+byDay(R,true).map(d=>`<div class='day'>سرویس‌های ${fa(d.date)} (${fa(d.list.length)} سرویس)</div><div class='card'>${d.list.map(t=>tripHtml(t,false)).join('')}</div>`).join('');
  $('#rep').innerHTML=h}
 function csv(){
- const NL=String.fromCharCode(10);let s=String.fromCharCode(65279)+'تاریخ,ساعت ثبت,شهر,رفت و برگشت,مسافر,کیلومتر,مبلغ'+NL;
- byDay(rows(),true).forEach(d=>d.list.forEach(x=>s+=[x.date,x.time,x.city,x.round?'بله':'خیر',x.name,x.km,x.amount].join(',')+NL));
+ const NL=String.fromCharCode(10);let s=String.fromCharCode(65279)+'تاریخ سرویس,تاریخ ثبت,ساعت ثبت,شهر,رفت و برگشت,مسافر,کیلومتر,مبلغ'+NL;
+ byDay(rows(),true).forEach(d=>d.list.forEach(x=>s+=[x.date,regOf(x),timeOf(x),x.city,x.round?'بله':'خیر',x.name,x.km,x.amount].join(',')+NL));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download='sarvis-report.csv';a.click()}
 const bfile=()=>new Blob([JSON.stringify(D)],{type:'application/json'});
 const bname=()=>'sarvis-backup-'+fmt(today()).split('/').join('-')+'.json';
